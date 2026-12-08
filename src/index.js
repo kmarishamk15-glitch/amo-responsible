@@ -10,8 +10,7 @@ const RESPONSIBLE_USER_NAMES = {
   13349558: "Светлана Маливанова", 13536034: "Артем Сяднев", 7561366: "Ирина Яровицина",
   14030758: "Александра Наумова", 14075570: "Ярослава Демина", 14212262: "Александра Потехина",
   14407370: "Иван Михайлович", 14402594: "Анастасия Панова", 8817649: "Иван Михайлович",
-  14437058: "Никита Фролов",
-  14467434: "Жуман Базаров" // 🆕 НОВЫЙ СОТРУДНИК
+  14437058: "Никита Фролов", 14467434: "Жуман Базаров"
 };
 
 const CORRECTION_FIELD_NAMES = {
@@ -21,8 +20,7 @@ const CORRECTION_FIELD_NAMES = {
   983519: "Ирина Яровицина", 983521: "Александра Наумова", 983523: "Ярослава Демина",
   983525: "Даниил Бровкин", 983527: "Михаил Кострюков", 983923: "Александра Потехина",
   984301: "Иван Михайлович", 984299: "Анастасия Панова",
-  984309: "Никита Фролов",
-  984563: "Жуман Базаров" // 🆕 НОВЫЙ СОТРУДНИК
+  984309: "Никита Фролов", 984563: "Жуман Базаров"
 };
 
 const DISCOUNT_NONE = 972987;
@@ -45,15 +43,10 @@ const IPHONES = [
   983885, 983887, 983889, 983891
 ];
 
-const TARGET_PIPELINE_OLD = 5276629;
-const TARGET_STATUS_OLD = 143;
-const FIELD_REQUEST_TYPE = 466253;
-const ALLOWED_OLD_TYPES = [931809, 938373, 957159];
-const NEW_TYPE_VALUE = 931811;
 const FIELD_PAYMENT_METHOD = 574905;
 
 const LONG_CALL_SECONDS = 480;
-const BITRIX_CHAT_IDS = [19127, 3521]; 
+const BITRIX_CHAT_IDS = [19127, 3521];
 const CALL_MARKER = "Длинный звонок (>8 мин) — уведомление отправлено в Bitrix";
 
 const recentChecks = new Map();
@@ -112,7 +105,7 @@ function calcBudget(category, model, discount, soldPackage, promo = false) {
     forceNoDiscount = true;
     const base = BUDGET_IPHONE_BY_PACKAGE[soldPackage];
     budget = base != null ? base * multiplier : null;
-  } else if (category === 974783) { budget = 1500; } 
+  } else if (category === 974783) { budget = 1500; }
   else {
     let table = null;
     if (category === 974777) table = (model === AIRPODS_MAX) ? BUDGET_HARDWARE : BUDGET_AKSY;
@@ -164,30 +157,22 @@ function getBudgetUpdates(lead, fields, promo) {
 function processStatus143Logic(fields) {
   const custom_fields_values = [];
   let requestTypeId = null, rejectionReasonId = null;
-  
   for (const field of fields) {
     if (!field.values?.length) continue;
     if (field.field_id === 466253) requestTypeId = field.values[0].enum_id;
     if (field.field_id === 573457) rejectionReasonId = field.values[0].enum_id;
   }
-
-  // 🆕 ПРАВИЛО: Запрет нецелевых/гарантийных причин для реальных запросов на покупку
   const isSalesRequest = [931809, 938373, 957159].includes(requestTypeId);
   const forbiddenReasons = [970329, 970313, 976779, 977497];
-
   if (isSalesRequest && forbiddenReasons.includes(rejectionReasonId)) {
-    // Очищаем поле причины отказа (в amoCRM v4 это делается через values: null)
     custom_fields_values.push({ field_id: 573457, values: null });
     console.log(`🧹 Очищена некорректная причина отказа (${rejectionReasonId}) для типа запроса ${requestTypeId}`);
   }
-
-  // Старые правила (автоматическая подстановка причин для нецелевых/гарантийных)
   if (requestTypeId === 978137 && rejectionReasonId !== 970329 && rejectionReasonId !== 976779 && rejectionReasonId !== 977497) {
     custom_fields_values.push({ field_id: 573457, values: [{ enum_id: 970329 }] });
   } else if (requestTypeId === 931811 && rejectionReasonId !== 970313) {
     custom_fields_values.push({ field_id: 573457, values: [{ enum_id: 970313 }] });
   }
-
   return custom_fields_values;
 }
 
@@ -267,23 +252,12 @@ async function sendToBitrix(text, env, chatId) {
 
 function extractEmployeeNameFromNote(note) {
   const creatorId = note.created_by;
-  if (creatorId && RESPONSIBLE_USER_NAMES[creatorId]) {
-    console.log(`✅ Найдено имя по created_by (${creatorId}): ${RESPONSIBLE_USER_NAMES[creatorId]}`);
-    return RESPONSIBLE_USER_NAMES[creatorId];
-  }
-
+  if (creatorId && RESPONSIBLE_USER_NAMES[creatorId]) return RESPONSIBLE_USER_NAMES[creatorId];
   const updaterId = note.updated_by;
-  if (updaterId && RESPONSIBLE_USER_NAMES[updaterId]) {
-    console.log(`✅ Найдено имя по updated_by (${updaterId}): ${RESPONSIBLE_USER_NAMES[updaterId]}`);
-    return RESPONSIBLE_USER_NAMES[updaterId];
-  }
-
+  if (updaterId && RESPONSIBLE_USER_NAMES[updaterId]) return RESPONSIBLE_USER_NAMES[updaterId];
   const noteText = note.params?.text || note.text || "";
-  console.log(`📝 Текст примечания звонка: "${noteText.substring(0, 200)}"`);
-  
   const isIncoming = String(note.note_type).toLowerCase() === "12" || String(note.type).toLowerCase() === "call_in";
   let employeeName = null;
-  
   if (isIncoming) {
     const match = noteText.match(/кому:\s*([А-Яа-яЁё]+(?:\s+[А-Яа-яЁё]+)*)/i);
     if (match && !/^\+?\d/.test(match[1].trim())) employeeName = match[1].trim();
@@ -291,14 +265,7 @@ function extractEmployeeNameFromNote(note) {
     const match = noteText.match(/от:\s*([А-Яа-яЁё]+(?:\s+[А-Яа-яЁё]+)*)\s+кому:/i);
     if (match && !/^\+?\d/.test(match[1].trim())) employeeName = match[1].trim();
   }
-  
-  if (employeeName) {
-    console.log(`✅ Извлечённое имя из текста: ${employeeName}`);
-    return employeeName;
-  }
-
-  console.log(`⚠️ Имя в примечании не найдено`);
-  return null;
+  return employeeName;
 }
 
 async function getResponsibleName(leadId, env) {
@@ -309,13 +276,9 @@ async function getResponsibleName(leadId, env) {
     if (leadRes.ok) {
       const leadData = await safeJsonParse(leadRes);
       const respId = leadData?.responsible_user_id;
-      if (respId && RESPONSIBLE_USER_NAMES[respId]) {
-        return RESPONSIBLE_USER_NAMES[respId];
-      }
+      if (respId && RESPONSIBLE_USER_NAMES[respId]) return RESPONSIBLE_USER_NAMES[respId];
     }
-  } catch (e) {
-    console.log(`⚠️ Не удалось получить ответственного: ${e.message}`);
-  }
+  } catch (e) {}
   return null;
 }
 
@@ -331,40 +294,26 @@ async function checkLongCallsAndNotify(leadId, env) {
       { headers: { Authorization: `Bearer ${env.AMO_TOKEN}`, Accept: "application/json" } }
     );
     if (!res.ok) return;
-    
     const data = await safeJsonParse(res);
     const notes = data?._embedded?.notes || [];
-
     const notified = new Set();
     for (const n of notes) {
       const t = n.params?.text || "";
       const m = t.match(/\[call:(\d+)\]/);
       if (m) notified.add(m[1]);
     }
-
     for (const note of notes) {
       if (!isCallNote(note)) continue;
       const duration = getCallDuration(note);
       if (duration <= LONG_CALL_SECONDS) continue;
-      
       if (notified.has(String(note.id)) || inFlightCalls.has(note.id)) continue;
       inFlightCalls.add(note.id);
 
       let employeeName = extractEmployeeNameFromNote(note);
-      
-      if (!employeeName) {
-        console.log(`⚠️ Имя не найдено в примечании, пробуем взять ответственного по сделке`);
-        employeeName = await getResponsibleName(leadId, env);
-      }
-      
-      if (!employeeName) {
-        console.log(`⏭️ Сотрудник не распознан, уведомление НЕ отправляется (звонок ${note.id})`);
-        inFlightCalls.delete(note.id);
-        continue;
-      }
+      if (!employeeName) employeeName = await getResponsibleName(leadId, env);
+      if (!employeeName) { inFlightCalls.delete(note.id); continue; }
 
       const when = new Date((note.created_at || 0) * 1000).toLocaleString("ru-RU", { timeZone: "Europe/Moscow" });
-
       const text =
         `📞 Длинный звонок в amoCRM\n` +
         `https://${env.AMO_DOMAIN}/leads/detail/${leadId}\n` +
@@ -374,29 +323,207 @@ async function checkLongCallsAndNotify(leadId, env) {
 
       let allSent = true;
       for (const chatId of BITRIX_CHAT_IDS) {
-        if (!(await sendToBitrix(text, env, chatId))) {
-          allSent = false;
-        }
+        if (!(await sendToBitrix(text, env, chatId))) allSent = false;
       }
-
       if (allSent) {
-        const markerText = `${CALL_MARKER} [call:${note.id}]`;
         await fetch(`https://${env.AMO_DOMAIN}/api/v4/leads/${leadId}/notes`, {
           method: "POST",
           headers: { Authorization: `Bearer ${env.AMO_TOKEN}`, "Content-Type": "application/json" },
-          body: JSON.stringify([{ note_type: "common", params: { text: markerText } }])
+          body: JSON.stringify([{ note_type: "common", params: { text: `${CALL_MARKER} [call:${note.id}]` } }])
         });
       } else {
         inFlightCalls.delete(note.id);
       }
     }
-  } catch (e) {
-    console.log(`❌ checkLongCallsAndNotify: ${e.message}`);
-  }
+  } catch (e) { console.log(`❌ checkLongCallsAndNotify: ${e.message}`); }
 }
+
+// ========================================================================
+// 🆕 ФОНОВЫЕ ОБРАБОТЧИКИ (выполняются ПОСЛЕ отправки ответа "OK")
+// ========================================================================
+
+async function handleNotes(params, env) {
+  try {
+    const elementId = Number(params.get("leads[note][0][note][element_id]") || params.get("notes[add][0][element_id]"));
+    const noteType = params.get("leads[note][0][note][note_type]") || params.get("notes[add][0][note_type]");
+    const noteText = params.get("leads[note][0][note][text]") || params.get("notes[add][0][text]") || "";
+    if (!elementId) return;
+    await addCartTagIfPresent(elementId, noteText, env);
+    const isOwnMarker = noteText.includes("[call:");
+    if (!isOwnMarker && ['10', '11', '12', '13'].includes(noteType)) {
+      await checkLongCallsAndNotify(elementId, env);
+    }
+    if (hasPaymentKeyword(noteText)) {
+      await updatePaymentMethodFromNote(elementId, noteText, env);
+    }
+  } catch (e) { console.log(`❌ handleNotes: ${e.message}`); }
+}
+
+async function handleUpdate(params, env) {
+  try {
+    const leadId = Number(params.get("leads[update][0][id]"));
+    if (!leadId) return;
+    checkLongCallsAndNotify(leadId, env).catch(() => {});
+
+    const leadRes = await fetch(`https://${env.AMO_DOMAIN}/api/v4/leads/${leadId}?with=custom_fields_values`, { headers: { Authorization: `Bearer ${env.AMO_TOKEN}`, Accept: "application/json" } });
+    if (!leadRes.ok) return;
+    const lead = await safeJsonParse(leadRes);
+    if (!lead) return;
+
+    const fields = lead.custom_fields_values || [];
+    let type = null, model = null, currentCategory = null, currentPackage = null, currentSoldPackage = null;
+    for (const field of fields) {
+      if (!field.values?.length) continue;
+      if (field.field_id === 466253) type = field.values[0].enum_id;
+      if (field.field_id === 577689) model = field.values[0].enum_id;
+      if (field.field_id === 575965) currentCategory = field.values[0].enum_id;
+      if (field.field_id === 582429) currentPackage = field.values[0].enum_id;
+      if (field.field_id === 582431) currentSoldPackage = field.values[0].enum_id;
+    }
+
+    const targetCategory = deriveCategory(type, model, currentCategory);
+    const targetPackage = derivePackage(type, model, currentPackage);
+    let soldPackage = null;
+    if (lead.pipeline_id === 5276629 && lead.status_id === 142) {
+      if (currentPackage === 982607) soldPackage = 982609;
+      else if (currentPackage === 982611) soldPackage = 982617;
+      else if (currentPackage === 982613) soldPackage = 982615;
+      else if (currentPackage === 982619) soldPackage = 982621;
+    }
+
+    const custom_fields_values = [];
+    if (currentCategory !== targetCategory) custom_fields_values.push({ field_id: 575965, values: [{ enum_id: targetCategory }] });
+    if (targetPackage && currentPackage !== targetPackage) custom_fields_values.push({ field_id: 582429, values: [{ enum_id: targetPackage }] });
+    if (soldPackage && currentSoldPackage !== soldPackage) custom_fields_values.push({ field_id: 582431, values: [{ enum_id: soldPackage }] });
+
+    const correctionUpdate = getCorrectionUpdate(fields, lead.responsible_user_id);
+    if (correctionUpdate) custom_fields_values.push(correctionUpdate);
+
+    let newPrice = null;
+    if (lead.pipeline_id === 5276629 && lead.status_id === 142) {
+      if (!lead.name || !lead.name.toLowerCase().includes("исключение")) {
+        const promo = isPromo(lead.name);
+        const budgetUpdates = getBudgetUpdates(lead, fields, promo);
+        custom_fields_values.push(...budgetUpdates.custom_fields_values);
+        newPrice = budgetUpdates.newPrice;
+      }
+    }
+    if (lead.pipeline_id === 5276629 && lead.status_id === 143) {
+      custom_fields_values.push(...processStatus143Logic(fields));
+    }
+
+    if (custom_fields_values.length > 0 || newPrice != null) {
+      const patchBody = { custom_fields_values };
+      if (newPrice != null) patchBody.price = newPrice;
+      await fetch(`https://${env.AMO_DOMAIN}/api/v4/leads/${leadId}`, {
+        method: "PATCH", headers: { Authorization: `Bearer ${env.AMO_TOKEN}`, "Content-Type": "application/json" },
+        body: JSON.stringify(patchBody)
+      });
+    }
+  } catch (e) { console.log(`❌ handleUpdate: ${e.message}`); }
+}
+
+async function handleStatus(params, env) {
+  try {
+    const leadId = Number(params.get("leads[status][0][id]"));
+    const pipelineId = Number(params.get("leads[status][0][pipeline_id]"));
+    const newStatusId = Number(params.get("leads[status][0][status_id]"));
+    const oldStatusId = Number(params.get("leads[status][0][old_status_id]"));
+    const oldPipelineId = Number(params.get("leads[status][0][old_pipeline_id]")) || 5240944;
+    const userId = Number(params.get("leads[status][0][modified_user_id]") || params.get("leads[status][0][modified_by]"));
+
+    if (!leadId || !oldStatusId || oldStatusId === newStatusId) return;
+
+    const leadDetailsRes = await fetch(`https://${env.AMO_DOMAIN}/api/v4/leads/${leadId}?with=custom_fields_values`, { headers: { Authorization: `Bearer ${env.AMO_TOKEN}`, Accept: "application/json" } });
+    if (!leadDetailsRes.ok) return;
+    const leadData = await safeJsonParse(leadDetailsRes);
+    if (!leadData) return;
+
+    const fields = leadData.custom_fields_values || [];
+    const actualResponsibleId = leadData.responsible_user_id;
+    let type = null, model = null, currentCategory = null;
+    for (const field of fields) {
+      if (!field.values?.length) continue;
+      if (field.field_id === 466253) type = field.values[0].enum_id;
+      if (field.field_id === 577689) model = field.values[0].enum_id;
+      if (field.field_id === 575965) currentCategory = field.values[0].enum_id;
+    }
+
+    const patchPayload = {};
+    const customFieldsUpdates = [];
+
+    if (pipelineId === 5276629 && (newStatusId === 142 || newStatusId === 53410258)) {
+      customFieldsUpdates.push({ field_id: 573457, values: null });
+    }
+
+    if (pipelineId === 5276629 && newStatusId === 142) {
+      if (!leadData.name || !leadData.name.toLowerCase().includes("исключение")) {
+        const effectiveCategory = deriveCategory(type, model, currentCategory);
+        let targetRequestType = null;
+        if (effectiveCategory) {
+          if ([974775, 974777, 974779, 982623].includes(effectiveCategory)) targetRequestType = 931809;
+          else if (effectiveCategory === 974781) targetRequestType = 938373;
+          else if (effectiveCategory === 974783) targetRequestType = 957159;
+        }
+        if (targetRequestType) customFieldsUpdates.push({ field_id: 466253, values: [{ enum_id: targetRequestType }] });
+        const promo = isPromo(leadData.name);
+        const budgetUpdates = getBudgetUpdates(leadData, fields, promo);
+        customFieldsUpdates.push(...budgetUpdates.custom_fields_values);
+        if (budgetUpdates.newPrice != null) patchPayload.price = budgetUpdates.newPrice;
+      }
+    }
+
+    if (pipelineId === 5276629 && newStatusId === 143) {
+      customFieldsUpdates.push(...processStatus143Logic(fields));
+      customFieldsUpdates.push({ field_id: 573459, values: null });
+      customFieldsUpdates.push({ field_id: 578879, values: null });
+      patchPayload.price = 0;
+    }
+
+    const matchedRule = RULES.find(rule =>
+      rule.from.pipeline === oldPipelineId && rule.from.status === oldStatusId &&
+      rule.to.pipeline === pipelineId && rule.to.status.includes(newStatusId)
+    );
+
+    if (matchedRule) {
+      if (userId && actualResponsibleId !== userId) patchPayload.responsible_user_id = userId;
+      if (newStatusId === 143 && type) {
+        let targetPipeline = null;
+        if (type === 938315) targetPipeline = 5240944;
+        else if (type === 982245) targetPipeline = 5240944;
+        else if (type === 978137) targetPipeline = 5276629;
+        else if (type === 931811) targetPipeline = 5276629;
+        if (targetPipeline && targetPipeline !== pipelineId) {
+          patchPayload.pipeline_id = targetPipeline;
+          patchPayload.status_id = 143;
+        }
+      }
+    }
+
+    if (oldPipelineId === 5240944 && oldStatusId === 47069740 && pipelineId === 5276629 && [47054479, 53410254, 53780378, 53410258, 142].includes(newStatusId)) {
+      patchPayload.created_at = Math.floor(new Date(new Date().setHours(0, 0, 0, 0)).getTime() / 1000);
+    }
+
+    const correctionUpdate = getCorrectionUpdate(fields, actualResponsibleId);
+    if (correctionUpdate) customFieldsUpdates.push(correctionUpdate);
+
+    if (Object.keys(patchPayload).length > 0 || customFieldsUpdates.length > 0) {
+      if (customFieldsUpdates.length > 0) patchPayload.custom_fields_values = customFieldsUpdates;
+      await fetch(`https://${env.AMO_DOMAIN}/api/v4/leads/${leadId}`, {
+        method: "PATCH", headers: { Authorization: `Bearer ${env.AMO_TOKEN}`, "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(patchPayload)
+      });
+    }
+  } catch (e) { console.log(`❌ handleStatus: ${e.message}`); }
+}
+
+// ========================================================================
+// 🆕 ГЛАВНЫЙ ОБРАБОТЧИК — ОТВЕЧАЕТ "OK" МОМЕНТАЛЬНО
+// ========================================================================
 
 export default {
   async fetch(request, env, ctx) {
+    // Ответ "OK" возвращается СРАЗУ, вся работа — в фоне через waitUntil
     try {
       if (!env?.AMO_DOMAIN || !env?.AMO_TOKEN) return new Response("OK");
 
@@ -406,186 +533,24 @@ export default {
       const hasNotes = params.has("leads[note][0][note][element_id]") || params.has("notes[add][0][element_id]");
       const hasStatus = params.has("leads[status][0][id]");
       const hasUpdate = params.has("leads[update][0][id]");
-      
+
       if (hasNotes) {
-        const elementId = Number(params.get("leads[note][0][note][element_id]") || params.get("notes[add][0][element_id]"));
-        const noteType = params.get("leads[note][0][note][note_type]") || params.get("notes[add][0][note_type]");
-        const noteText = params.get("leads[note][0][note][text]") || params.get("notes[add][0][text]") || "";
-        
-        if (noteType === '4' || noteType === '10' || noteType === '109' || noteType === '11' || noteType === '12' || noteType === '13') {
-          ctx.waitUntil(addCartTagIfPresent(elementId, noteText, env));
-          
-          const isOwnMarker = noteText.includes("[call:");
-          if (!isOwnMarker && ['10', '11', '12', '13'].includes(noteType)) {
-            ctx.waitUntil(checkLongCallsAndNotify(elementId, env));
-          }
-
-          if (hasPaymentKeyword(noteText)) {
-            ctx.waitUntil(updatePaymentMethodFromNote(elementId, noteText, env));
-          }
-        }
+        ctx.waitUntil(handleNotes(params, env));
         return new Response("OK");
       }
-
       if (hasUpdate) {
-        const leadId = Number(params.get("leads[update][0][id]"));
-        ctx.waitUntil(checkLongCallsAndNotify(leadId, env));
-        
-        const leadRes = await fetch(`https://${env.AMO_DOMAIN}/api/v4/leads/${leadId}?with=custom_fields_values`, { headers: { Authorization: `Bearer ${env.AMO_TOKEN}`, Accept: "application/json" } });
-        if (!leadRes.ok) return new Response("OK");
-        const lead = await safeJsonParse(leadRes);
-        if (!lead) return new Response("OK");
-
-        const fields = lead.custom_fields_values || [];
-        let type = null, model = null, currentCategory = null, currentPackage = null, currentSoldPackage = null;
-        for (const field of fields) {
-          if (!field.values?.length) continue;
-          if (field.field_id === 466253) type = field.values[0].enum_id;
-          if (field.field_id === 577689) model = field.values[0].enum_id;
-          if (field.field_id === 575965) currentCategory = field.values[0].enum_id;
-          if (field.field_id === 582429) currentPackage = field.values[0].enum_id;
-          if (field.field_id === 582431) currentSoldPackage = field.values[0].enum_id;
-        }
-
-        const targetCategory = deriveCategory(type, model, currentCategory);
-        const targetPackage = derivePackage(type, model, currentPackage);
-        let soldPackage = null;
-        if (lead.pipeline_id === 5276629 && lead.status_id === 142) {
-          if (currentPackage === 982607) soldPackage = 982609;
-          else if (currentPackage === 982611) soldPackage = 982617;
-          else if (currentPackage === 982613) soldPackage = 982615;
-          else if (currentPackage === 982619) soldPackage = 982621;
-        }
-
-        const custom_fields_values = [];
-        if (currentCategory !== targetCategory) custom_fields_values.push({ field_id: 575965, values: [{ enum_id: targetCategory }] });
-        if (targetPackage && currentPackage !== targetPackage) custom_fields_values.push({ field_id: 582429, values: [{ enum_id: targetPackage }] });
-        if (soldPackage && currentSoldPackage !== soldPackage) custom_fields_values.push({ field_id: 582431, values: [{ enum_id: soldPackage }] });
-
-        const correctionUpdate = getCorrectionUpdate(fields, lead.responsible_user_id);
-        if (correctionUpdate) custom_fields_values.push(correctionUpdate);
-
-        let newPrice = null;
-        if (lead.pipeline_id === 5276629 && lead.status_id === 142) {
-          if (!lead.name || !lead.name.toLowerCase().includes("исключение")) {
-            const promo = isPromo(lead.name);
-            const budgetUpdates = getBudgetUpdates(lead, fields, promo);
-            custom_fields_values.push(...budgetUpdates.custom_fields_values);
-            newPrice = budgetUpdates.newPrice;
-          }
-        }
-        if (lead.pipeline_id === 5276629 && lead.status_id === 143) {
-          custom_fields_values.push(...processStatus143Logic(fields));
-        }
-
-        if (custom_fields_values.length > 0 || newPrice != null) {
-          const patchBody = { custom_fields_values };
-          if (newPrice != null) patchBody.price = newPrice;
-          await fetch(`https://${env.AMO_DOMAIN}/api/v4/leads/${leadId}`, {
-            method: "PATCH", headers: { Authorization: `Bearer ${env.AMO_TOKEN}`, "Content-Type": "application/json" },
-            body: JSON.stringify(patchBody)
-          });
-        }
+        ctx.waitUntil(handleUpdate(params, env));
+        return new Response("OK");
+      }
+      if (hasStatus) {
+        ctx.waitUntil(handleStatus(params, env));
         return new Response("OK");
       }
 
-      if (!hasStatus) return new Response("OK");
-
-      const leadId = Number(params.get("leads[status][0][id]"));
-      const pipelineId = Number(params.get("leads[status][0][pipeline_id]"));
-      const newStatusId = Number(params.get("leads[status][0][status_id]"));
-      const oldStatusId = Number(params.get("leads[status][0][old_status_id]"));
-      const oldPipelineId = Number(params.get("leads[status][0][old_pipeline_id]")) || 5240944;
-      const userId = Number(params.get("leads[status][0][modified_user_id]") || params.get("leads[status][0][modified_by]"));
-
-      if (!oldStatusId || oldStatusId === newStatusId) return new Response("OK");
-
-      const leadDetailsRes = await fetch(`https://${env.AMO_DOMAIN}/api/v4/leads/${leadId}?with=custom_fields_values`, { headers: { Authorization: `Bearer ${env.AMO_TOKEN}`, Accept: "application/json" } });
-      if (!leadDetailsRes.ok) return new Response("OK");
-      const leadData = await safeJsonParse(leadDetailsRes);
-      if (!leadData) return new Response("OK");
-
-      const fields = leadData.custom_fields_values || [];
-      const actualResponsibleId = leadData.responsible_user_id;
-      let type = null, model = null, currentCategory = null;
-      for (const field of fields) {
-        if (!field.values?.length) continue;
-        if (field.field_id === 466253) type = field.values[0].enum_id;
-        if (field.field_id === 577689) model = field.values[0].enum_id;
-        if (field.field_id === 575965) currentCategory = field.values[0].enum_id;
-      }
-
-      const patchPayload = {};
-      const customFieldsUpdates = [];
-
-      if (pipelineId === 5276629 && (newStatusId === 142 || newStatusId === 53410258)) {
-        customFieldsUpdates.push({ field_id: 573457, values: null });
-      }
-
-      if (pipelineId === 5276629 && newStatusId === 142) {
-        if (!leadData.name || !leadData.name.toLowerCase().includes("исключение")) {
-          const effectiveCategory = deriveCategory(type, model, currentCategory);
-          let targetRequestType = null;
-          if (effectiveCategory) {
-            if ([974775, 974777, 974779, 982623].includes(effectiveCategory)) targetRequestType = 931809;
-            else if (effectiveCategory === 974781) targetRequestType = 938373;
-            else if (effectiveCategory === 974783) targetRequestType = 957159;
-          }
-          if (targetRequestType) customFieldsUpdates.push({ field_id: 466253, values: [{ enum_id: targetRequestType }] });
-          const promo = isPromo(leadData.name);
-          const budgetUpdates = getBudgetUpdates(leadData, fields, promo);
-          customFieldsUpdates.push(...budgetUpdates.custom_fields_values);
-          if (budgetUpdates.newPrice != null) patchPayload.price = budgetUpdates.newPrice;
-        }
-      }
-
-      if (pipelineId === 5276629 && newStatusId === 143) {
-        customFieldsUpdates.push(...processStatus143Logic(fields));
-        customFieldsUpdates.push({ field_id: 573459, values: null });
-        customFieldsUpdates.push({ field_id: 578879, values: null });
-        patchPayload.price = 0;
-      }
-
-      const matchedRule = RULES.find(rule =>
-        rule.from.pipeline === oldPipelineId && rule.from.status === oldStatusId &&
-        rule.to.pipeline === pipelineId && rule.to.status.includes(newStatusId)
-      );
-
-      if (matchedRule) {
-        if (userId && actualResponsibleId !== userId) {
-          patchPayload.responsible_user_id = userId;
-        }
-        if (newStatusId === 143 && type) {
-          let targetPipeline = null;
-          if (type === 938315) targetPipeline = 5240944;
-          else if (type === 982245) targetPipeline = 5240944;
-          else if (type === 978137) targetPipeline = 5276629;
-          else if (type === 931811) targetPipeline = 5276629;
-
-          if (targetPipeline && targetPipeline !== pipelineId) {
-            patchPayload.pipeline_id = targetPipeline;
-            patchPayload.status_id = 143;
-          }
-        }
-      }
-
-      if (oldPipelineId === 5240944 && oldStatusId === 47069740 && pipelineId === 5276629 && [47054479, 53410254, 53780378, 53410258, 142].includes(newStatusId)) {
-        patchPayload.created_at = Math.floor(new Date(new Date().setHours(0, 0, 0, 0)).getTime() / 1000);
-      }
-
-      const correctionUpdate = getCorrectionUpdate(fields, actualResponsibleId);
-      if (correctionUpdate) customFieldsUpdates.push(correctionUpdate);
-
-      if (Object.keys(patchPayload).length > 0 || customFieldsUpdates.length > 0) {
-        if (customFieldsUpdates.length > 0) patchPayload.custom_fields_values = customFieldsUpdates;
-        await fetch(`https://${env.AMO_DOMAIN}/api/v4/leads/${leadId}`, {
-          method: "PATCH", headers: { Authorization: `Bearer ${env.AMO_TOKEN}`, "Content-Type": "application/json", Accept: "application/json" },
-          body: JSON.stringify(patchPayload)
-        });
-      }
       return new Response("OK");
     } catch (e) {
-      return new Response("OK"); 
+      console.log(`💥 КРИТИЧЕСКАЯ ОШИБКА: ${e.message}`);
+      return new Response("OK");
     }
   }
 };
